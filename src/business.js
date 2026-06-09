@@ -2,137 +2,144 @@
 // Depends on the data access layer. Behavior preserved verbatim from legacy.js.
 
 var da = require('./data-access');
-var q = da.q;
-var qa = da.qa;
-var ql = da.ql;
+var getRowById = da.getRowById;
+var getTable = da.getTable;
+var getOrderLines = da.getOrderLines;
 
-// total for one order. discount: tier from customer, also bulk >=500 units extra 3%
-function calc(o) {
-  var ls = ql(o);
-  var t = 0;
-  var tq = 0;
-  for (var i = 0; i < ls.length; i++) {
-    var p = q('p', ls[i].pid); // get price
-    t = t + p.pr * ls[i].q;
-    tq = tq + ls[i].q;
+// Total for one order. Applies the customer tier discount, an extra 3% bulk
+// discount for >=500 units, and 8% tax (skipped for cancelled orders).
+function calculateOrderTotal(orderId) {
+  var lines = getOrderLines(orderId);
+  var total = 0;
+  var totalQty = 0;
+  for (var i = 0; i < lines.length; i++) {
+    var product = getRowById('p', lines[i].pid); // get price
+    total = total + product.pr * lines[i].q;
+    totalQty = totalQty + lines[i].q;
   }
-  var od = q('o', o);
-  var c = q('c', od.cid);
-  var d = c.d;
-  if (tq >= 500) {
-    d = d + 0.03;
+  var order = getRowById('o', orderId);
+  var customer = getRowById('c', order.cid);
+  var discount = customer.d;
+  if (totalQty >= 500) {
+    discount = discount + 0.03;
   }
-  t = t - t * d;
+  total = total - total * discount;
   // tax 8% but not for cancelled obviously
-  if (od.s != 'CANCEL') {
-    t = t * 1.08;
+  if (order.s != 'CANCEL') {
+    total = total * 1.08;
   }
-  return Math.round(t * 100) / 100;
+  return Math.round(total * 100) / 100;
 }
 
-// is order ok
-function chk(o) {
-  var od = q('o', o);
-  if (od == null) {
+// Validate an order. Returns 'OK' or an 'NG: <reason>' string.
+function validateOrder(orderId) {
+  var order = getRowById('o', orderId);
+  if (order == null) {
     return 'NG: no order';
   }
-  if (od.s == 'CANCEL') {
+  if (order.s == 'CANCEL') {
     return 'NG: cancelled';
   }
-  var ls = ql(o);
-  if (ls.length == 0) {
+  var lines = getOrderLines(orderId);
+  if (lines.length == 0) {
     return 'NG: empty';
   }
-  for (var i = 0; i < ls.length; i++) {
-    var p = q('p', ls[i].pid);
-    if (p == null) {
-      return 'NG: bad product ' + ls[i].pid;
+  for (var i = 0; i < lines.length; i++) {
+    var product = getRowById('p', lines[i].pid);
+    if (product == null) {
+      return 'NG: bad product ' + lines[i].pid;
     }
-    if (ls[i].q <= 0) {
+    if (lines[i].q <= 0) {
       return 'NG: bad qty';
     }
-    if (ls[i].q > p.st) {
-      return 'NG: not enough stock for ' + p.n;
+    if (lines[i].q > product.st) {
+      return 'NG: not enough stock for ' + product.n;
     }
   }
   return 'OK';
 }
 
-// orders by status, with names attached. s = status
-function getAll(s) {
-  var os = qa('o');
-  var r = [];
-  for (var i = 0; i < os.length; i++) {
-    if (os[i].s == s) {
-      var c = q('c', os[i].cid); // yes again
-      var ls = ql(os[i].id);
-      var tq = 0;
-      for (var j = 0; j < ls.length; j++) {
-        tq = tq + ls[j].q;
+// Orders matching a status, enriched with customer name/city and unit totals.
+function getOrdersByStatus(status) {
+  var orders = getTable('o');
+  var result = [];
+  for (var i = 0; i < orders.length; i++) {
+    if (orders[i].s == status) {
+      var customer = getRowById('c', orders[i].cid); // yes again
+      var lines = getOrderLines(orders[i].id);
+      var totalQty = 0;
+      for (var j = 0; j < lines.length; j++) {
+        totalQty = totalQty + lines[j].q;
       }
-      r.push({
-        id: os[i].id,
-        date: os[i].dt,
-        customer: c.n,
-        city: c.ct,
-        lines: ls.length,
-        units: tq
+      result.push({
+        id: orders[i].id,
+        date: orders[i].dt,
+        customer: customer.n,
+        city: customer.ct,
+        lines: lines.length,
+        units: totalQty
       });
     }
   }
-  return r;
+  return result;
 }
 
-// top n products by units sold (DONE orders only)
-function top(n) {
-  var os = qa('o');
-  var m = {};
-  for (var i = 0; i < os.length; i++) {
-    if (os[i].s != 'DONE') {
+// Top N products by units sold, counting DONE orders only.
+function getTopProductsByUnits(limit) {
+  var orders = getTable('o');
+  var unitsByProduct = {};
+  for (var i = 0; i < orders.length; i++) {
+    if (orders[i].s != 'DONE') {
       continue;
     }
-    var ls = ql(os[i].id);
-    for (var j = 0; j < ls.length; j++) {
-      var p = q('p', ls[j].pid); // fetch every time, cache is for cowards
-      if (m[p.n] == undefined) {
-        m[p.n] = 0;
+    var lines = getOrderLines(orders[i].id);
+    for (var j = 0; j < lines.length; j++) {
+      var product = getRowById('p', lines[j].pid); // fetch every time, cache is for cowards
+      if (unitsByProduct[product.n] == undefined) {
+        unitsByProduct[product.n] = 0;
       }
-      m[p.n] = m[p.n] + ls[j].q;
+      unitsByProduct[product.n] = unitsByProduct[product.n] + lines[j].q;
     }
   }
-  var arr = [];
-  for (var k in m) {
-    arr.push({ name: k, units: m[k] });
+  var ranked = [];
+  for (var name in unitsByProduct) {
+    ranked.push({ name: name, units: unitsByProduct[name] });
   }
-  arr.sort(function (a, b) {
+  ranked.sort(function (a, b) {
     return b.units - a.units;
   });
-  var r = [];
-  for (var i = 0; i < arr.length && i < n; i++) {
-    r.push(arr[i]);
+  var result = [];
+  for (var i = 0; i < ranked.length && i < limit; i++) {
+    result.push(ranked[i]);
   }
-  return r;
+  return result;
 }
 
-// update order status. returns log line for audit (dat said keep the format)
-function upd(id, s) {
-  var od = q('o', id);
-  if (od == null) {
-    return 'ERR|' + id + '|no such order';
+// Update an order's status. Returns an audit log line (dat said keep the format).
+function updateOrderStatus(orderId, newStatus) {
+  var order = getRowById('o', orderId);
+  if (order == null) {
+    return 'ERR|' + orderId + '|no such order';
   }
-  if (s != 'OPEN' && s != 'DONE' && s != 'CANCEL') {
-    return 'ERR|' + id + '|bad status ' + s;
+  if (newStatus != 'OPEN' && newStatus != 'DONE' && newStatus != 'CANCEL') {
+    return 'ERR|' + orderId + '|bad status ' + newStatus;
   }
-  if (od.s == 'CANCEL') {
-    return 'ERR|' + id + '|already cancelled';
+  if (order.s == 'CANCEL') {
+    return 'ERR|' + orderId + '|already cancelled';
   }
-  if (od.s == 'DONE' && s == 'OPEN') {
-    return 'ERR|' + id + '|cannot reopen';
+  if (order.s == 'DONE' && newStatus == 'OPEN') {
+    return 'ERR|' + orderId + '|cannot reopen';
   }
-  var old = od.s;
-  od.s = s;
-  var c = q('c', od.cid);
-  return 'OK|' + id + '|' + old + '->' + s + '|' + c.n;
+  var previousStatus = order.s;
+  order.s = newStatus;
+  var customer = getRowById('c', order.cid);
+  return 'OK|' + orderId + '|' + previousStatus + '->' + newStatus + '|' + customer.n;
 }
 
-module.exports = { calc: calc, chk: chk, getAll: getAll, top: top, upd: upd };
+module.exports = {
+  calculateOrderTotal: calculateOrderTotal,
+  validateOrder: validateOrder,
+  getOrdersByStatus: getOrdersByStatus,
+  getTopProductsByUnits: getTopProductsByUnits,
+  updateOrderStatus: updateOrderStatus
+};

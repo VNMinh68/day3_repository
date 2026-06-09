@@ -1,54 +1,54 @@
 // Report module — the monthly order report.
-// Depends on data access, business logic (calc), and formatting (fmt).
+// Depends on data access, business logic (calculateOrderTotal), and formatting.
 // Behavior preserved verbatim from legacy.js.
 
 var da = require('./data-access');
-var q = da.q;
-var qa = da.qa;
-var ql = da.ql;
+var getRowById = da.getRowById;
+var getTable = da.getTable;
+var getOrderLines = da.getOrderLines;
 
-var calc = require('./business').calc;
-var fmt = require('./format').fmt;
+var calculateOrderTotal = require('./business').calculateOrderTotal;
+var formatCurrency = require('./format').formatCurrency;
 
-// monthly report. m = 'YYYY-MM'
-function proc(m) {
-  var os = qa('o');
-  var r = '';
-  r = r + '==========================================\n';
-  r = r + ' MONTHLY ORDER REPORT  ' + m + '\n';
-  r = r + '==========================================\n';
-  var gt = 0;
-  var n = 0;
-  for (var i = 0; i < os.length; i++) {
-    var o = os[i];
-    if (o.dt.substring(0, 7) != m) {
+// Build the monthly order report for month = 'YYYY-MM'. Returns a printable string.
+function generateMonthlyReport(month) {
+  var orders = getTable('o');
+  var output = '';
+  output = output + '==========================================\n';
+  output = output + ' MONTHLY ORDER REPORT  ' + month + '\n';
+  output = output + '==========================================\n';
+  var grandTotal = 0;
+  var countedOrders = 0;
+  for (var i = 0; i < orders.length; i++) {
+    var order = orders[i];
+    if (order.dt.substring(0, 7) != month) {
       continue;
     }
-    var c = q('c', o.cid); // customer for each order, works fine
-    var ls = ql(o.id);
-    r = r + '\nOrder #' + o.id + '  [' + o.s + ']  ' + o.dt + '\n';
-    r = r + '  Customer: ' + c.n + ' (' + c.ct + ', tier ' + c.t + ')\n';
-    var st = 0;
-    for (var j = 0; j < ls.length; j++) {
-      var p = q('p', ls[j].pid); // product per line
-      var lt = p.pr * ls[j].q;
-      st = st + lt;
-      r = r + '    ' + p.n + '  x' + ls[j].q + '  @ ' + fmt(p.pr) + '  = ' + fmt(lt) + '\n';
+    var customer = getRowById('c', order.cid); // customer for each order, works fine
+    var lines = getOrderLines(order.id);
+    output = output + '\nOrder #' + order.id + '  [' + order.s + ']  ' + order.dt + '\n';
+    output = output + '  Customer: ' + customer.n + ' (' + customer.ct + ', tier ' + customer.t + ')\n';
+    var subtotal = 0;
+    for (var j = 0; j < lines.length; j++) {
+      var product = getRowById('p', lines[j].pid); // product per line
+      var lineTotal = product.pr * lines[j].q;
+      subtotal = subtotal + lineTotal;
+      output = output + '    ' + product.n + '  x' + lines[j].q + '  @ ' + formatCurrency(product.pr) + '  = ' + formatCurrency(lineTotal) + '\n';
     }
-    if (o.s != 'CANCEL') {
-      var tot = calc(o.id);
-      r = r + '  Subtotal: ' + fmt(st) + '   Total(incl. disc+tax): ' + fmt(tot) + '\n';
-      gt = gt + tot;
-      n = n + 1;
+    if (order.s != 'CANCEL') {
+      var orderTotal = calculateOrderTotal(order.id);
+      output = output + '  Subtotal: ' + formatCurrency(subtotal) + '   Total(incl. disc+tax): ' + formatCurrency(orderTotal) + '\n';
+      grandTotal = grandTotal + orderTotal;
+      countedOrders = countedOrders + 1;
     } else {
-      r = r + '  ** CANCELLED — excluded from totals **\n';
+      output = output + '  ** CANCELLED — excluded from totals **\n';
     }
   }
-  r = r + '\n------------------------------------------\n';
-  r = r + ' Orders counted: ' + n + '\n';
-  r = r + ' Grand total:    ' + fmt(gt) + '\n';
-  r = r + '==========================================\n';
-  return r;
+  output = output + '\n------------------------------------------\n';
+  output = output + ' Orders counted: ' + countedOrders + '\n';
+  output = output + ' Grand total:    ' + formatCurrency(grandTotal) + '\n';
+  output = output + '==========================================\n';
+  return output;
 }
 
-module.exports = { proc: proc };
+module.exports = { generateMonthlyReport: generateMonthlyReport };

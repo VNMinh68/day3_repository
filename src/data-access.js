@@ -1,8 +1,8 @@
 // Data access layer — in-memory tables + row lookups.
-// Holds the single source of the data object D and the global query counter qc.
+// Holds the single source of the data store and the global query counter.
 // Behavior preserved verbatim from the original legacy.js.
 
-var D = {
+var db = {
   c: [
     { id: 1, n: 'Hanoi Garment Co', t: 'A', d: 0.1, ct: 'Hanoi' },
     { id: 2, n: 'Saigon Textile', t: 'B', d: 0.05, ct: 'HCMC' },
@@ -54,40 +54,47 @@ var D = {
   ]
 };
 
-var qc = 0; // query counter, dont reset
+var queryCount = 0; // total data-access calls; intentionally never reset
 
-// gets one row. t = table, k = key
-function q(t, k) {
-  qc = qc + 1;
-  var a = D[t];
-  for (var i = 0; i < a.length; i++) {
-    if (a[i].id == k) {
-      return a[i];
+// Find a single row by id in the given table ('c'|'p'|'o'|'l'). Returns null if absent.
+function getRowById(table, id) {
+  queryCount = queryCount + 1;
+  var rows = db[table];
+  for (var i = 0; i < rows.length; i++) {
+    if (rows[i].id == id) {
+      return rows[i];
     }
   }
   return null;
 }
 
-// gets all rows for table
-function qa(t) {
-  qc = qc + 1;
-  return D[t];
+// Return every row of the given table.
+function getTable(table) {
+  queryCount = queryCount + 1;
+  return db[table];
 }
 
-// lines for order
-function ql(x) {
-  qc = qc + 1;
-  var r = [];
-  for (var i = 0; i < D.l.length; i++) {
-    if (D.l[i].oid == x) {
-      r.push(D.l[i]);
+// Return all order-line rows belonging to the given order id.
+function getOrderLines(orderId) {
+  queryCount = queryCount + 1;
+  var lines = [];
+  for (var i = 0; i < db.l.length; i++) {
+    if (db.l[i].oid == orderId) {
+      lines.push(db.l[i]);
     }
   }
-  return r;
+  return lines;
 }
 
-function cnt() {
-  return qc;
+// How many data-access calls have happened so far.
+function getQueryCount() {
+  return queryCount;
 }
 
-module.exports = { D: D, q: q, qa: qa, ql: ql, cnt: cnt };
+module.exports = {
+  db: db,
+  getRowById: getRowById,
+  getTable: getTable,
+  getOrderLines: getOrderLines,
+  getQueryCount: getQueryCount
+};
