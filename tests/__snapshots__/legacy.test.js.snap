@@ -1,0 +1,36 @@
+// Jest Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`proc — monthly report February 2026 report (snapshot of current output) 1`] = `
+"==========================================
+ MONTHLY ORDER REPORT  2026-02
+==========================================
+
+Order #1004  [DONE]  2026-02-02
+  Customer: Danang Fabrics (Danang, tier A)
+    Windbreaker  x60  @ $18.50  = $1,110.00
+    T-Shirt Basic  x150  @ $4.50  = $675.00
+  Subtotal: $1,785.00   Total(incl. disc+tax): $1,735.02
+
+Order #1005  [OPEN]  2026-02-09
+  Customer: Hue Trading (Hue, tier C)
+    Track Shorts  x500  @ $5.75  = $2,875.00
+  Subtotal: $2,875.00   Total(incl. disc+tax): $3,011.85
+
+Order #1006  [DONE]  2026-02-15
+  Customer: Saigon Textile (HCMC, tier B)
+    Puffer Vest  x30  @ $22.00  = $660.00
+    Polo Shirt  x90  @ $7.25  = $652.50
+  Subtotal: $1,312.50   Total(incl. disc+tax): $1,346.63
+
+Order #1007  [OPEN]  2026-02-21
+  Customer: Can Tho Apparel (Can Tho, tier B)
+    Cargo Pants  x220  @ $11.50  = $2,530.00
+    Denim Jeans  x100  @ $14.00  = $1,400.00
+  Subtotal: $3,930.00   Total(incl. disc+tax): $4,032.18
+
+------------------------------------------
+ Orders counted: 4
+ Grand total:    $10,125.68
+==========================================
+"
+`;
